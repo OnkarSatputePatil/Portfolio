@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Onkar Satpute — Portfolio</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js r128 via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background-color: #bce0f7;
+      color: #233026;
+      user-select: none;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+
+    /* Fullscreen WebGL canvas locked to z-0 */
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
+    }
+
+    /* Warm sunlit cream card surface */
+    .sunlit-card {
+      background: rgba(255, 250, 240, 0.95);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(114, 92, 66, 0.18);
+      box-shadow: 0 20px 50px rgba(45, 58, 40, 0.2), 0 4px 12px rgba(45, 58, 40, 0.08);
+    }
+
+    /* Primary earthy green button */
+    .btn-earthy {
+      background: linear-gradient(135deg, #2d5a3d 0%, #3d7550 100%);
+      color: #fffaf0;
+      box-shadow: 0 6px 16px rgba(45, 90, 61, 0.28);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+    .btn-earthy:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .btn-earthy:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    /* Terracotta accent button (Resume) */
+    .btn-terracotta {
+      background: linear-gradient(135deg, #c65d3b 0%, #dc744d 100%);
+      color: #fffaf0;
+      box-shadow: 0 6px 16px rgba(198, 93, 59, 0.3);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-terracotta:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .btn-terracotta:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    /* Ergonomic steering button styling */
+    .drive-btn {
+      background: rgba(255, 250, 240, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid rgba(45, 90, 61, 0.28);
+      box-shadow: 0 8px 24px rgba(35, 48, 38, 0.18);
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    .drive-btn:active {
+      transform: scale(0.92);
+      background: rgba(255, 250, 240, 1);
+    }
+
+    @keyframes cardPop {
+      0% { opacity: 0; transform: translateY(18px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-card-pop {
+      animation: cardPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.04);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(45, 90, 61, 0.3);
+      border-radius: 999px;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 10px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-animate {
+      animation: toastIn 0.25s ease forwards;
+    }
+  </style>
+</head>
+<body>
+  <!-- ================= 3D WEBGL CANVAS (z-0) ================= -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ================= GAMEPLAY HUD (z-20) ================= -->
+  <div id="hud" class="pointer-events-none fixed inset-x-0 top-0 z-20 hidden flex-col gap-2.5 p-3 sm:p-5">
+    <div class="w-full max-w-5xl mx-auto flex flex-col gap-2.5">
+      <!-- Top Bar -->
+      <div class="flex items-center justify-between gap-2">
+        <!-- Top-left: Brand & 3 Lives -->
+        <div class="sunlit-card pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-3">
+          <div id="lives-container" class="flex items-center gap-1" aria-label="Lives remaining"></div>
+        </div>
+
+        <!-- Top-right: Checkpoint Status + Pause Button -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <div class="sunlit-card rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-[#2d5a3d] hidden sm:flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-[#c65d3b]"></span>
+            <span id="hud-status-label">About</span>
+          </div>
+          <button id="pause-btn" type="button" onclick="togglePause()" aria-label="Pause Game"
+                  class="sunlit-card rounded-2xl px-3 py-2 flex items-center gap-1.5 text-[#2d5a3d] hover:bg-[#e9f2e6] transition cursor-pointer">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="currentColor" viewBox="0 0 24 24">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+            <span class="text-xs sm:text-sm font-bold">Pause</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ================= THUMB-FRIENDLY STEERING BUTTONS (z-30) ================= -->
+  <div id="controls-layer" class="hidden">
+    <button id="btn-left" type="button" aria-label="Steer Left"
+            class="drive-btn fixed left-6 bottom-12 z-30 w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full flex items-center justify-center text-[#2d5a3d] cursor-pointer">
+      <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+      </svg>
+    </button>
+
+    <button id="btn-right" type="button" aria-label="Steer Right"
+            class="drive-btn fixed right-6 bottom-12 z-30 w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full flex items-center justify-center text-[#2d5a3d] cursor-pointer">
+      <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- ================= START SCREEN OVERLAY (z-50) ================= -->
+  <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-b from-[#2c4a3e]/10 via-transparent to-[#2c4a3e]/25">
+    <div class="sunlit-card rounded-3xl p-7 sm:p-10 max-w-md w-full text-center animate-card-pop">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#e9f2e6] text-[#2d5a3d] text-xs font-semibold mb-4 border border-[#2d5a3d]/15">
+        <span class="w-2 h-2 rounded-full bg-[#c65d3b]"></span>
+        Onkar Satpute • Portfolio
+      </div>
+      <h1 class="font-display font-extrabold text-3xl sm:text-4xl text-[#213023] tracking-tight mb-7 leading-tight">
+        Welcome to my world
+      </h1>
+      <button id="start-btn" type="button"
+              class="btn-earthy w-full py-3.5 px-8 rounded-2xl font-display font-bold text-lg tracking-wider uppercase cursor-pointer">
+        START
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= PAUSE OVERLAY (z-40) ================= -->
+  <div id="pause-overlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-[#1c2b21]/35 backdrop-blur-[3px]">
+    <div class="sunlit-card rounded-3xl p-7 max-w-sm w-full text-center animate-card-pop">
+      <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-[#e9f2e6] text-[#2d5a3d] flex items-center justify-center">
+        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+          <rect x="6" y="4" width="4" height="16" rx="1" />
+          <rect x="14" y="4" width="4" height="16" rx="1" />
+        </svg>
+      </div>
+      <h2 class="font-display font-extrabold text-2xl text-[#213023] mb-5">Paused</h2>
+      <div class="flex flex-col gap-2.5">
+        <button type="button" onclick="resumeGame()"
+                class="btn-earthy w-full py-3 rounded-2xl font-display font-bold text-base tracking-wide cursor-pointer">
+          Continue
+        </button>
+        <button type="button" onclick="replayFromStart()"
+                class="w-full py-2.5 rounded-2xl font-display font-semibold text-sm text-[#2d5a3d] bg-[#e9f2e6] hover:bg-[#dae9d5] border border-[#2d5a3d]/15 transition cursor-pointer">
+          Restart
+        </button>
+        <button type="button" onclick="exitGame()"
+                class="w-full py-2.5 rounded-2xl font-display font-semibold text-sm text-[#9b4435] bg-[#f9e9e3] hover:bg-[#f2d9d0] border border-[#c65d3b]/20 transition cursor-pointer">
+          Exit
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CHECKPOINT CARD MODAL (z-40) ================= -->
+  <div id="checkpoint-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-[#1c2b21]/35 backdrop-blur-[3px]">
+    <div class="sunlit-card rounded-3xl w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden animate-card-pop">
+      <!-- Card Header: Section Name Badge + Close Button -->
+      <div class="px-6 pt-5 pb-4 border-b border-[#725c42]/15 flex items-center justify-between gap-3 bg-[#fffdf7]/80">
+        <div>
+          <span id="cp-badge" class="inline-block px-3 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#e9f2e6] text-[#2d5a3d] mb-1">
+            About
+          </span>
+          <h2 id="cp-title" class="font-display font-extrabold text-2xl sm:text-3xl text-[#213023] leading-tight">
+            Onkar Satpute
+          </h2>
+        </div>
+        <button id="cp-close-btn" type="button" aria-label="Close modal"
+                class="w-9 h-9 rounded-full bg-[#efe8da] hover:bg-[#e3d9c6] text-[#3a4a3c] flex items-center justify-center transition cursor-pointer shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Card Body -->
+      <div id="cp-body" class="p-5 sm:p-6 overflow-y-auto custom-scroll flex-1 text-[#2c3a2e]"></div>
+
+      <!-- Card Footer: Clean & Compact -->
+      <div id="cp-footer" class="px-6 py-3.5 border-t border-[#725c42]/15 bg-[#fffdf7]/80 flex items-center justify-end">
+        <button id="cp-continue-btn" type="button"
+                class="btn-earthy px-6 py-2.5 rounded-xl font-display font-bold text-sm tracking-wide cursor-pointer">
+          Continue Driving →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOAST NOTIFICATION (z-50) ================= -->
+  <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-2xl bg-[#233026] text-[#fffaf0] text-sm font-medium shadow-xl toast-animate">
+    Notification
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PORTFOLIO DATA (5 Checkpoints, 20s Pacing @ 24 u/s = 480 units apart)
+    // =========================================================================
+    const SEGMENT_SPEED = 24;
+    const SEGMENT_SECONDS = 20;
+    const SEGMENT_DISTANCE = SEGMENT_SPEED * SEGMENT_SECONDS; // 480 units
+    const RESUME_URL = 'https://drive.google.com/file/d/1RtS1frsEIJTmmxOFQUgc9Iw6vy_7BPho/view?usp=drivesdk';
+
+    const CHECKPOINTS = [
+      {
+        id: 'about',
+        label: 'About',
+        badge: 'About',
+        title: 'Onkar Satpute',
+        zDistance: SEGMENT_DISTANCE * 1,
+        render: () => `
+          <div class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-2xl bg-[#f3ede0]/85 border border-[#725c42]/15">
+              <div class="w-16 h-16 shrink-0 rounded-2xl bg-gradient-to-br from-[#2d5a3d] to-[#4c855e] text-[#fffaf0] flex items-center justify-center font-display font-extrabold text-2xl shadow-md">
+                OS
+              </div>
+              <div>
+                <div class="font-display font-bold text-lg text-[#213023]">Full-Stack Developer &amp; Creator</div>
+                <div class="text-sm font-medium text-[#c65d3b]">Building interactive web apps &amp; clean tools</div>
+                <div class="text-xs text-[#556654] mt-1">Pandharpur, Maharashtra, India</div>
+              </div>
+            </div>
+            <p class="text-sm sm:text-base leading-relaxed text-[#354537]">
+              I’m <strong>Onkar Satpute</strong>, a BCA student and aspiring full-stack developer passionate about turning ideas into practical, user-friendly software. I love working across Python, Django, JavaScript, and modern web technologies to build clean digital products.
+            </p>
+            <div class="grid grid-cols-3 gap-3 pt-1">
+              <div class="p-3 rounded-xl bg-[#e9f2e6]/80 border border-[#2d5a3d]/10 text-center">
+                <div class="font-display font-bold text-lg text-[#2d5a3d]">4+</div>
+                <div class="text-[11px] font-medium text-[#4d5e4b]">Projects</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#f9efe8] border border-[#c65d3b]/15 text-center">
+                <div class="font-display font-bold text-lg text-[#c65d3b]">Django</div>
+                <div class="text-[11px] font-medium text-[#5c4f44]">Backend Focus</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#eef1f5] border border-[#3a4d5c]/15 text-center">
+                <div class="font-display font-bold text-lg text-[#2d3e4a]">3D Web</div>
+                <div class="text-[11px] font-medium text-[#4c5b66]">Creative UI</div>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'projects',
+        label: 'Projects',
+        badge: 'Projects',
+        title: 'Featured Projects',
+        zDistance: SEGMENT_DISTANCE * 2,
+        render: () => {
+          const projects = [
+            {
+              name: 'NoteAI',
+              desc: 'AI-powered note-taking and study assistant designed to streamline learning and productivity.',
+              tech: 'Python, Django, JavaScript, AI API',
+              link: 'https://github.com/OnkarSatputePatil/NoteAI'
+            },
+            {
+              name: 'Notora',
+              desc: 'Smart notes and workspace app for creating, organizing, and managing structured notes effortlessly.',
+              tech: 'Python, Django, HTML, CSS, SQLite',
+              link: 'https://github.com/OnkarSatputePatil/Notora'
+            },
+            {
+              name: 'QR Studio',
+              desc: 'QR code generation and management app featuring dynamic QR codes and scan tracking.',
+              tech: 'Python, Django, HTML, CSS, JavaScript, SQLite',
+              link: 'https://github.com/OnkarSatputePatil/QR-Studio'
+            },
+            {
+              name: 'Lead Manager',
+              desc: 'Lead tracking and workflow management tool built to organize and monitor client pipelines.',
+              tech: 'Python, Django, JavaScript, SQLite',
+              link: 'https://github.com/OnkarSatputePatil/lead-manager'
+            }
+          ];
+
+          return `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              ${projects.map(p => `
+                <div class="flex flex-col justify-between p-4 rounded-2xl bg-[#f5efe2]/90 border border-[#725c42]/18 hover:border-[#2d5a3d]/45 transition shadow-sm">
+                  <div>
+                    <h3 class="font-display font-bold text-lg text-[#213023] mb-1">${p.name}</h3>
+                    <p class="text-xs sm:text-sm text-[#435344] leading-relaxed mb-3">${p.desc}</p>
+                  </div>
+                  <div class="space-y-2 pt-2 border-t border-[#725c42]/10">
+                    <div class="text-[11px] font-medium text-[#5c6d5a]">
+                      <span class="font-bold text-[#2d5a3d]">Tech:</span> ${p.tech}
+                    </div>
+                    <a href="${p.link}" target="_blank" rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 text-xs font-bold text-[#c65d3b] hover:text-[#9f4428] transition">
+                      View on GitHub
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7v7m0-7L10 14M5 5v14h14" />
+                      </svg>
+                    </a>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        }
+      },
+      {
+        id: 'skills',
+        label: 'Skills',
+        badge: 'Skills',
+        title: 'Technical Skills',
+        zDistance: SEGMENT_DISTANCE * 3,
+        render: () => {
+          const skills = ['Python', 'Django', 'JavaScript', 'Three.js', 'HTML', 'CSS', 'Tailwind CSS', 'SQLite', 'Git'];
+          return `
+            <div class="space-y-4">
+              <p class="text-sm text-[#4a5b48]">Technologies and tools I use to design, build, and ship web applications:</p>
+              <div class="flex flex-wrap gap-2.5">
+                ${skills.map((s, idx) => {
+                  const isAccent = idx % 2 === 1;
+                  return `
+                    <span class="px-4 py-2 rounded-xl text-sm font-semibold border ${isAccent
+                      ? 'bg-[#f9eee6] text-[#7c3720] border-[#c65d3b]/20'
+                      : 'bg-[#e9f2e6] text-[#21422c] border-[#2d5a3d]/15'}">
+                      ${s}
+                    </span>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+      },
+      {
+        id: 'contact',
+        label: 'Contact',
+        badge: 'Contact',
+        title: 'Let’s Connect',
+        zDistance: SEGMENT_DISTANCE * 4,
+        render: () => `
+          <div class="space-y-4">
+            <p class="text-sm text-[#4a5b48]">
+              Open to collaborating on web projects, internships, or just chatting about code and ideas.
+            </p>
+            <div class="space-y-3">
+              <div class="p-4 rounded-2xl bg-[#f5efe2] border border-[#725c42]/18">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#6a7967]">Email</div>
+                <div class="mt-1 font-display font-bold text-base text-[#213023] break-all">7puteonkar@gmail.com</div>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <a href="mailto:7puteonkar@gmail.com"
+                     class="px-4 py-2 rounded-xl text-xs font-bold bg-[#2d5a3d] text-[#fffaf0] hover:brightness-110 transition">
+                    Send Email
+                  </a>
+                  <button type="button" onclick="copyText('7puteonkar@gmail.com')"
+                          class="px-4 py-2 rounded-xl text-xs font-bold text-[#2d5a3d] bg-[#e9f2e6] hover:bg-[#dae9d5] border border-[#2d5a3d]/15 transition cursor-pointer">
+                    Copy Email
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <a href="https://github.com/OnkarSatputePatil" target="_blank" rel="noopener noreferrer"
+                   class="p-4 rounded-2xl bg-[#f5efe2] border border-[#725c42]/18 hover:border-[#2d5a3d]/45 transition flex items-center justify-between">
+                  <div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-[#6a7967]">GitHub</div>
+                    <div class="font-display font-bold text-sm text-[#213023]">OnkarSatputePatil</div>
+                  </div>
+                  <svg class="w-4 h-4 text-[#c65d3b]" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7v7m0-7L10 14M5 5v14h14" />
+                  </svg>
+                </a>
+                <a href="https://www.linkedin.com/in/onkar-satpute-patil" target="_blank" rel="noopener noreferrer"
+                   class="p-4 rounded-2xl bg-[#f5efe2] border border-[#725c42]/18 hover:border-[#2d5a3d]/45 transition flex items-center justify-between">
+                  <div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-[#6a7967]">LinkedIn</div>
+                    <div class="font-display font-bold text-sm text-[#213023]">onkar-satpute-patil</div>
+                  </div>
+                  <svg class="w-4 h-4 text-[#c65d3b]" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7v7m0-7L10 14M5 5v14h14" />
+                  </svg>
+                </a>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'destination',
+        label: 'Destination',
+        badge: 'Destination',
+        title: 'You Made It!',
+        zDistance: SEGMENT_DISTANCE * 5,
+        render: () => `
+          <div class="space-y-5 text-center sm:text-left">
+            <div class="p-5 rounded-2xl bg-gradient-to-r from-[#e9f2e6] to-[#f9eee6] border border-[#2d5a3d]/15">
+              <div class="font-display font-extrabold text-xl text-[#213023] mb-1.5">
+                Thanks for driving through my portfolio!
+              </div>
+              <p class="text-sm text-[#4a5b48] leading-relaxed">
+                You’ve reached the final stop along the sunny coastal road. Grab my resume below, keep cruising in endless scenic mode, or replay from the beginning.
+              </p>
+            </div>
+            <div class="flex flex-col gap-3">
+              <a href="${RESUME_URL}" target="_blank" rel="noopener noreferrer"
+                 class="btn-terracotta w-full py-3.5 px-6 rounded-2xl font-display font-bold text-base text-center flex items-center justify-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                View / Download Resume
+              </a>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button type="button" onclick="enterFreeDrive()"
+                        class="btn-earthy py-3 px-5 rounded-2xl font-display font-bold text-sm cursor-pointer">
+                  Keep Driving →
+                </button>
+                <button type="button" onclick="replayFromStart()"
+                        class="py-3 px-5 rounded-2xl font-display font-bold text-sm text-[#2d5a3d] bg-[#e9f2e6] hover:bg-[#dae9d5] border border-[#2d5a3d]/15 transition cursor-pointer">
+                  Replay from Start ↺
+                </button>
+              </div>
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    const TOTAL_DISTANCE = CHECKPOINTS[CHECKPOINTS.length - 1].zDistance;
+    const LANE_WIDTH = 3.2;
+    // Camera looks toward +Z from behind jeep, so screen LEFT = +X, screen RIGHT = -X
+    const LANES = [LANE_WIDTH, 0, -LANE_WIDTH];
+
+    // =========================================================================
+    // 2. GAME STATE
+    // =========================================================================
+    const state = {
+      mode: 'title', // 'title' | 'playing' | 'paused' | 'modal'
+      freeDrive: false,
+      distance: 0,
+      speed: SEGMENT_SPEED,
+      targetLane: 1,
+      currentX: 0,
+      lives: 3,
+      invulnTimer: 0,
+      shakeTimer: 0,
+      lastCheckpointIndex: -1,
+      reachedCheckpoints: new Set(),
+      activeModalIndex: -1,
+      wheelRotation: 0
+    };
+
+    function getRoadHeight(z) {
+      const loopLength = TOTAL_DISTANCE + 120;
+      const phase = (z / loopLength) * Math.PI * 2;
+      return Math.sin(phase * 7) * 2.1 + Math.cos(phase * 4) * 1.3;
+    }
+
+    function getRoadSlopeAngle(z) {
+      const dz = 0.5;
+      return Math.atan2(getRoadHeight(z + dz) - getRoadHeight(z - dz), dz * 2);
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE (Sunny Countryside / Coastal Road)
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xbce0f7);
+    scene.fog = new THREE.FogExp2(0xd6ecfa, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 260);
+    camera.position.set(0, 5.8, -12.8);
+
+    scene.add(new THREE.HemisphereLight(0xfff7e6, 0x6b8e55, 0.95));
+
+    const sunLight = new THREE.DirectionalLight(0xfff0cc, 1.35);
+    sunLight.position.set(28, 46, 30);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 140;
+    const sb = 35;
+    sunLight.shadow.camera.left = -sb;
+    sunLight.shadow.camera.right = sb;
+    sunLight.shadow.camera.top = sb;
+    sunLight.shadow.camera.bottom = -sb;
+    scene.add(sunLight);
+
+    // Sun & Clouds
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(7, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffe699 })
+    );
+    sunDisc.position.set(45, 58, 160);
+    scene.add(sunDisc);
+
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    for (let i = 0; i < 16; i++) {
+      const c = new THREE.Group();
+      const puffs = 3 + (i % 3);
+      for (let p = 0; p < puffs; p++) {
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6 + Math.random() * 1.4, 0), cloudMat);
+        puff.position.set(p * 2.8 - 2.8, Math.random() * 1.2, Math.random() * 1.5);
+        puff.scale.y = 0.65;
+        c.add(puff);
+      }
+      c.position.set((Math.random() - 0.5) * 140, 28 + Math.random() * 14, i * 160);
+      scene.add(c);
+    }
+
+    // =========================================================================
+    // 4. LOW-POLY ADVENTURE JEEP
+    // =========================================================================
+    function createAdventureJeep() {
+      const jeep = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc8643c, roughness: 0.55, metalness: 0.1 });
+      const oliveMat = new THREE.MeshStandardMaterial({ color: 0x4b6346, roughness: 0.7 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0xf4ead5, roughness: 0.65 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2f2b, roughness: 0.8 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x89b7c9, roughness: 0.15, metalness: 0.3 });
+      const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.72, 3.9), bodyMat);
+      chassis.position.y = 0.78;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      jeep.add(chassis);
+
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 1.45), oliveMat);
+      hood.position.set(0, 1.18, 1.08);
+      hood.castShadow = true;
+      jeep.add(hood);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.88, 2.0), roofMat);
+      cabin.position.set(0, 1.54, -0.42);
+      cabin.castShadow = true;
+      jeep.add(cabin);
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.62, 0.1), glassMat);
+      windshield.position.set(0, 1.52, 0.59);
+      jeep.add(windshield);
+
+      const rearWin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.54, 0.1), glassMat);
+      rearWin.position.set(0, 1.52, -1.43);
+      jeep.add(rearWin);
+
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.7), darkMat);
+      rack.position.set(0, 2.03, -0.42);
+      jeep.add(rack);
+
+      const gearBag = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.32, 0.7), oliveMat);
+      gearBag.position.set(-0.22, 2.22, -0.55);
+      gearBag.castShadow = true;
+      jeep.add(gearBag);
+
+      const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.24, 14), darkMat);
+      spare.rotation.x = Math.PI / 2;
+      spare.position.set(0, 1.05, -2.02);
+      spare.castShadow = true;
+      jeep.add(spare);
+
+      const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.26, 0.3), darkMat);
+      frontBumper.position.set(0, 0.54, 2.02);
+      jeep.add(frontBumper);
+
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.26, 0.3), darkMat);
+      rearBumper.position.set(0, 0.54, -2.02);
+      jeep.add(rearBumper);
+
+      const hlGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12);
+      const hlL = new THREE.Mesh(hlGeo, lightMat);
+      hlL.rotation.x = Math.PI / 2;
+      hlL.position.set(-0.66, 0.88, 1.98);
+      jeep.add(hlL);
+      const hlR = hlL.clone();
+      hlR.position.x = 0.66;
+      jeep.add(hlR);
+
+      const wheels = [];
+      const wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.36, 16);
+      const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.38, 10);
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.4 });
+      [
+        [-1.12, 0.46, 1.24],
+        [1.12, 0.46, 1.24],
+        [-1.12, 0.46, -1.2],
+        [1.12, 0.46, -1.2]
+      ].forEach(([x, y, z]) => {
+        const wGroup = new THREE.Group();
+        const tire = new THREE.Mesh(wheelGeo, darkMat);
+        tire.rotation.z = Math.PI / 2;
+        tire.castShadow = true;
+        wGroup.add(tire);
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        rim.rotation.z = Math.PI / 2;
+        wGroup.add(rim);
+        wGroup.position.set(x, y, z);
+        jeep.add(wGroup);
+        wheels.push(wGroup);
+      });
+
+      jeep.userData.wheels = wheels;
+      return jeep;
+    }
+
+    const jeep = createAdventureJeep();
+    scene.add(jeep);
+
+    // =========================================================================
+    // 5. WORLD, ROAD, TREES & CHECKPOINT ARCHES
+    // =========================================================================
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+    const namedCheckpointGroup = new THREE.Group();
+    scene.add(namedCheckpointGroup);
+
+    const SEG_LEN = 6;
+    const TOTAL_LENGTH = TOTAL_DISTANCE + 120;
+    const NUM_SEGS = Math.ceil(TOTAL_LENGTH / SEG_LEN);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x5c605e, roughness: 0.92 });
+    const grassMatL = new THREE.MeshStandardMaterial({ color: 0x769f54, roughness: 0.95 });
+    const grassMatR = new THREE.MeshStandardMaterial({ color: 0x6c964c, roughness: 0.95 });
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
+    const fenceMat = new THREE.MeshStandardMaterial({ color: 0x8d6748, roughness: 0.9 });
+    const sandMat = new THREE.MeshStandardMaterial({ color: 0xe8d5a7, roughness: 0.95 });
+    const seaMat = new THREE.MeshStandardMaterial({ color: 0x4b9ec2, roughness: 0.25, metalness: 0.1 });
+
+    for (let i = -4; i < NUM_SEGS; i++) {
+      const zCenter = i * SEG_LEN + SEG_LEN * 0.5;
+      const yCenter = getRoadHeight(zCenter);
+      const pitch = -getRoadSlopeAngle(zCenter);
+
+      const seg = new THREE.Group();
+      seg.position.set(0, yCenter, zCenter);
+      seg.rotation.x = pitch;
+
+      const road = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 3 + 1.4, 0.5, SEG_LEN + 0.3), roadMat);
+      road.position.y = -0.25;
+      road.receiveShadow = true;
+      seg.add(road);
+
+      if (i % 2 === 0) {
+        const dashGeo = new THREE.BoxGeometry(0.16, 0.04, SEG_LEN * 0.55);
+        const dashL = new THREE.Mesh(dashGeo, dashMat);
+        dashL.position.set(-LANE_WIDTH * 0.5, 0.02, 0);
+        seg.add(dashL);
+        const dashR = dashL.clone();
+        dashR.position.x = LANE_WIDTH * 0.5;
+        seg.add(dashR);
+      }
+
+      const leftBank = new THREE.Mesh(new THREE.BoxGeometry(44, 0.8, SEG_LEN + 0.5), i % 2 === 0 ? grassMatL : grassMatR);
+      leftBank.position.set(-27.5, -0.45, 0);
+      leftBank.receiveShadow = true;
+      seg.add(leftBank);
+
+      const rightBank = new THREE.Mesh(new THREE.BoxGeometry(16, 0.8, SEG_LEN + 0.5), i % 2 === 0 ? grassMatL : grassMatR);
+      rightBank.position.set(13.5, -0.45, 0);
+      rightBank.receiveShadow = true;
+      seg.add(rightBank);
+
+      const sand = new THREE.Mesh(new THREE.BoxGeometry(14, 0.6, SEG_LEN + 0.6), sandMat);
+      sand.position.set(28, -1.2, 0);
+      seg.add(sand);
+
+      const sea = new THREE.Mesh(new THREE.BoxGeometry(60, 0.5, SEG_LEN + 0.6), seaMat);
+      sea.position.set(64, -2.0, 0);
+      seg.add(sea);
+
+      if (i % 2 === 0) {
+        const postGeo = new THREE.BoxGeometry(0.24, 1.0, 0.24);
+        const postL = new THREE.Mesh(postGeo, fenceMat);
+        postL.position.set(-5.9, 0.45, 0);
+        postL.castShadow = true;
+        seg.add(postL);
+        const postR = postL.clone();
+        postR.position.x = 5.9;
+        seg.add(postR);
+      }
+
+      worldGroup.add(seg);
+    }
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x735238, roughness: 0.9 });
+    const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x3b7a44, roughness: 0.85, flatShading: true });
+    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x528f4e, roughness: 0.85, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8b887e, roughness: 0.9, flatShading: true });
+
+    function createPineTree() {
+      const t = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.8, 7), trunkMat);
+      trunk.position.y = 0.9;
+      trunk.castShadow = true;
+      t.add(trunk);
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.8, 7), leafMat1);
+      c1.position.y = 2.6;
+      c1.castShadow = true;
+      t.add(c1);
+      const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.3, 7), leafMat2);
+      c2.position.y = 4.2;
+      c2.castShadow = true;
+      t.add(c2);
+      return t;
+    }
+
+    for (let z = 6; z < TOTAL_LENGTH; z += 10) {
+      const yBase = getRoadHeight(z);
+      const treeL = createPineTree();
+      treeL.scale.setScalar(0.85 + Math.random() * 0.6);
+      treeL.position.set(-8.5 - Math.random() * 14, yBase - 0.1, z);
+      worldGroup.add(treeL);
+
+      if (Math.random() > 0.35) {
+        const treeR = createPineTree();
+        treeR.scale.setScalar(0.8 + Math.random() * 0.5);
+        treeR.position.set(8.2 + Math.random() * 8, yBase - 0.1, z);
+        worldGroup.add(treeR);
+      } else {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + Math.random() * 0.7, 0), rockMat);
+        rock.position.set(8.5 + Math.random() * 9, yBase + 0.1, z);
+        rock.scale.y = 0.65;
+        rock.castShadow = true;
+        worldGroup.add(rock);
+      }
+    }
+
+    // Wooden Checkpoint Arches with clean, un-mirrored labels
+    const archMat = new THREE.MeshStandardMaterial({ color: 0x7a5133, roughness: 0.85 });
+    const bannerMat = new THREE.MeshStandardMaterial({ color: 0xf6eedb, roughness: 0.7 });
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xc65d3b, roughness: 0.6 });
+
+    CHECKPOINTS.forEach((cp) => {
+      const z = cp.zDistance;
+      const y = getRoadHeight(z);
+      const arch = new THREE.Group();
+      arch.position.set(0, y, z);
+
+      const pillarGeo = new THREE.BoxGeometry(0.68, 7.2, 0.68);
+      const pL = new THREE.Mesh(pillarGeo, archMat);
+      pL.position.set(-5.8, 3.6, 0);
+      pL.castShadow = true;
+      arch.add(pL);
+      const pR = pL.clone();
+      pR.position.x = 5.8;
+      arch.add(pR);
+
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.9, 0.9), archMat);
+      topBeam.position.set(0, 7.0, 0);
+      topBeam.castShadow = true;
+      arch.add(topBeam);
+
+      const banner = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.4, 0.2), bannerMat);
+      banner.position.set(0, 6.0, 0);
+      arch.add(banner);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.25, 0.26), ribbonMat);
+      trim.position.set(0, 5.25, 0);
+      arch.add(trim);
+
+      const lCanvas = document.createElement('canvas');
+      lCanvas.width = 512;
+      lCanvas.height = 128;
+      const ctx = lCanvas.getContext('2d');
+      ctx.fillStyle = '#f6eedb';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.fillStyle = '#2d5a3d';
+      ctx.font = 'bold 58px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cp.label.toUpperCase(), 256, 66);
+      const lTex = new THREE.CanvasTexture(lCanvas);
+      const signMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.4, 1.3),
+        new THREE.MeshBasicMaterial({ map: lTex, side: THREE.DoubleSide })
+      );
+      signMesh.position.set(0, 6.0, -0.14);
+      // Rotate 180 deg around Y so text faces the trailing camera right-side-up
+      signMesh.rotation.y = Math.PI;
+      arch.add(signMesh);
+
+      namedCheckpointGroup.add(arch);
+    });
+
+    // Obstacles (Traffic Cones & Hay Bales)
+    const obstacles = [];
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xe66530, roughness: 0.6 });
+    const hayMat = new THREE.MeshStandardMaterial({ color: 0xd9b85b, roughness: 0.95 });
+
+    CHECKPOINTS.forEach((cp, i) => {
+      const prevZ = i === 0 ? 0 : CHECKPOINTS[i - 1].zDistance;
+      for (let z = prevZ + 48; z <= cp.zDistance - 38; z += 40) {
+        const laneIdx = Math.floor(Math.random() * 3);
+        const x = LANES[laneIdx];
+        const y = getRoadHeight(z);
+        let mesh;
+        if (Math.random() > 0.45) {
+          mesh = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.35, 10), coneMat);
+          mesh.position.set(x, y + 0.68, z);
+        } else {
+          mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 1.55, 10), hayMat);
+          mesh.rotation.z = Math.PI / 2;
+          mesh.position.set(x, y + 0.75, z);
+        }
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        worldGroup.add(mesh);
+        obstacles.push({ mesh, z, laneIdx, hit: false });
+      }
+    });
+
+    // Endless free-drive scenery: two identical road sections are recycled ahead
+    // of the jeep, so the road never jumps back to the beginning.
+    const WORLD_LOOP_LENGTH = TOTAL_LENGTH;
+    function getFreeDriveRoadZ(z) {
+      return ((z % WORLD_LOOP_LENGTH) + WORLD_LOOP_LENGTH) % WORLD_LOOP_LENGTH;
+    }
+    const worldGroupB = worldGroup.clone(true);
+    worldGroupB.position.z = WORLD_LOOP_LENGTH;
+    scene.add(worldGroupB);
+
+    // Blank arches appear only after the final portfolio checkpoint.
+    const blankCheckpointArches = [];
+    const blankArchSpacing = SEGMENT_DISTANCE;
+    function createBlankCheckpoint(z) {
+      const arch = new THREE.Group();
+      arch.position.set(0, getRoadHeight(getFreeDriveRoadZ(z)), z);
+
+      const wood = new THREE.MeshStandardMaterial({ color: 0x7a5133, roughness: 0.85 });
+      const pillarGeometry = new THREE.BoxGeometry(0.68, 7.2, 0.68);
+      const left = new THREE.Mesh(pillarGeometry, wood);
+      left.position.set(-5.8, 3.6, 0);
+      left.castShadow = true;
+      arch.add(left);
+
+      const right = left.clone();
+      right.position.x = 5.8;
+      arch.add(right);
+
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.9, 0.9), wood);
+      beam.position.y = 7.0;
+      beam.castShadow = true;
+      arch.add(beam);
+
+      scene.add(arch);
+      blankCheckpointArches.push({ mesh: arch, initialZ: z });
+    }
+
+    for (let i = 1; i <= 6; i++) {
+      createBlankCheckpoint(TOTAL_DISTANCE + blankArchSpacing * i);
+    }
+
+    function recycleFreeDriveWorld() {
+      if (worldGroup.position.z + WORLD_LOOP_LENGTH < state.distance - 20) {
+        worldGroup.position.z = worldGroupB.position.z + WORLD_LOOP_LENGTH;
+      }
+      if (worldGroupB.position.z + WORLD_LOOP_LENGTH < state.distance - 20) {
+        worldGroupB.position.z = worldGroup.position.z + WORLD_LOOP_LENGTH;
+      }
+
+      blankCheckpointArches.forEach((item) => {
+        if (item.mesh.position.z < state.distance - 20) {
+          item.mesh.position.z += blankArchSpacing * blankCheckpointArches.length;
+          item.mesh.position.y = getRoadHeight(getFreeDriveRoadZ(item.mesh.position.z));
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. UI HELPERS & OVERLAY MANAGEMENT
+    // =========================================================================
+    const hud = document.getElementById('hud');
+    const controlsLayer = document.getElementById('controls-layer');
+    const startOverlay = document.getElementById('start-overlay');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const modal = document.getElementById('checkpoint-modal');
+    const cpBadge = document.getElementById('cp-badge');
+    const cpTitle = document.getElementById('cp-title');
+    const cpBody = document.getElementById('cp-body');
+    const cpFooter = document.getElementById('cp-footer');
+    const cpContinueBtn = document.getElementById('cp-continue-btn');
+    const hudStatusLabel = document.getElementById('hud-status-label');
+    const livesContainer = document.getElementById('lives-container');
+    const toast = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Email copied to clipboard!');
+      } catch (err) {
+        showToast('Could not copy email');
+      }
+      document.body.removeChild(ta);
+    }
+    window.copyText = copyText;
+
+    function renderLives() {
+      let html = '';
+      for (let i = 0; i < 3; i++) {
+        const active = i < state.lives;
+        html += `
+          <svg class="w-5 h-5 transition-transform ${active ? 'text-[#d9534f] scale-100' : 'text-[#cfc6b4] scale-90'}" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clip-rule="evenodd" />
+          </svg>
+        `;
+      }
+      livesContainer.innerHTML = html;
+    }
+    renderLives();
+
+    function updateProgressUI() {
+      const nextIdx = CHECKPOINTS.findIndex(cp => !state.reachedCheckpoints.has(CHECKPOINTS.indexOf(cp)));
+      hudStatusLabel.textContent = state.freeDrive
+        ? ''
+        : nextIdx >= 0 ? CHECKPOINTS[nextIdx].label : 'Destination';
+
+      document.querySelectorAll('.cp-node').forEach((node, idx) => {
+        if (state.reachedCheckpoints.has(idx)) {
+          node.classList.add('bg-[#2d5a3d]', 'scale-110');
+          node.classList.remove('bg-[#fffaf0]');
+        } else {
+          node.classList.remove('bg-[#2d5a3d]', 'scale-110');
+          node.classList.add('bg-[#fffaf0]');
+        }
+      });
+    }
+
+    function showGameplayUI(show) {
+      if (show) {
+        hud.classList.remove('hidden');
+        hud.classList.add('flex');
+        controlsLayer.classList.remove('hidden');
+      } else {
+        hud.classList.add('hidden');
+        hud.classList.remove('flex');
+        controlsLayer.classList.add('hidden');
+      }
+    }
+
+    function openCheckpointModal(idx) {
+      const cp = CHECKPOINTS[idx];
+      state.mode = 'modal';
+      state.activeModalIndex = idx;
+      state.lastCheckpointIndex = idx;
+      state.reachedCheckpoints.add(idx);
+      state.distance = cp.zDistance;
+      updateProgressUI();
+
+      cpBadge.textContent = cp.badge;
+      cpTitle.textContent = cp.title;
+      cpBody.innerHTML = cp.render();
+
+      const isFinal = idx === CHECKPOINTS.length - 1;
+      if (isFinal) {
+        cpFooter.classList.add('hidden');
+      } else {
+        cpFooter.classList.remove('hidden');
+        cpContinueBtn.textContent = 'Continue Driving →';
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function togglePause() {
+      if (state.mode === 'playing') {
+        state.mode = 'paused';
+        pauseOverlay.classList.remove('hidden');
+        pauseOverlay.classList.add('flex');
+      } else if (state.mode === 'paused') {
+        resumeGame();
+      }
+    }
+    window.togglePause = togglePause;
+
+    function resumeGame() {
+      pauseOverlay.classList.add('hidden');
+      pauseOverlay.classList.remove('flex');
+      if (state.mode === 'paused') {
+        state.mode = 'playing';
+      }
+    }
+    window.resumeGame = resumeGame;
+
+    function enterFreeDrive() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      state.freeDrive = true;
+      namedCheckpointGroup.visible = false;
+      state.mode = 'playing';
+      showGameplayUI(true);
+      updateProgressUI();
+      showToast('Free Drive active! Enjoy the coastal road.');
+    }
+    window.enterFreeDrive = enterFreeDrive;
+
+    function replayFromStart() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pauseOverlay.classList.add('hidden');
+      pauseOverlay.classList.remove('flex');
+      startOverlay.classList.add('hidden');
+      state.freeDrive = false;
+      namedCheckpointGroup.visible = true;
+      worldGroup.position.z = 0;
+      worldGroupB.position.z = WORLD_LOOP_LENGTH;
+      blankCheckpointArches.forEach((item) => {
+        item.mesh.position.z = item.initialZ;
+        item.mesh.position.y = getRoadHeight(getFreeDriveRoadZ(item.initialZ));
+      });
+      state.distance = 0;
+      state.targetLane = 1;
+      state.currentX = 0;
+      state.lastCheckpointIndex = -1;
+      state.reachedCheckpoints.clear();
+      state.lives = 3;
+      obstacles.forEach(o => (o.hit = false));
+      renderLives();
+      updateProgressUI();
+      state.mode = 'playing';
+      showGameplayUI(true);
+    }
+    window.replayFromStart = replayFromStart;
+
+    function exitGame() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pauseOverlay.classList.add('hidden');
+      pauseOverlay.classList.remove('flex');
+      state.mode = 'title';
+      state.freeDrive = false;
+      state.distance = 0;
+      state.targetLane = 1;
+      state.currentX = 0;
+      state.lastCheckpointIndex = -1;
+      state.reachedCheckpoints.clear();
+      state.lives = 3;
+      state.invulnTimer = 0;
+      obstacles.forEach(o => (o.hit = false));
+      namedCheckpointGroup.visible = true;
+      worldGroup.position.z = 0;
+      worldGroupB.position.z = WORLD_LOOP_LENGTH;
+      blankCheckpointArches.forEach((item) => {
+        item.mesh.position.z = item.initialZ;
+        item.mesh.position.y = getRoadHeight(getFreeDriveRoadZ(item.initialZ));
+      });
+      renderLives();
+      updateProgressUI();
+      showGameplayUI(false);
+      startOverlay.classList.remove('hidden');
+    }
+    window.exitGame = exitGame;
+
+    function quickJump(idx) {
+      startOverlay.classList.add('hidden');
+      pauseOverlay.classList.add('hidden');
+      pauseOverlay.classList.remove('flex');
+      showGameplayUI(true);
+      openCheckpointModal(idx);
+    }
+    window.quickJump = quickJump;
+
+    function closeModalAndContinue() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (state.activeModalIndex < CHECKPOINTS.length - 1) {
+        state.distance += 2.5;
+      }
+      state.mode = 'playing';
+      showGameplayUI(true);
+    }
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      startOverlay.classList.add('hidden');
+      showGameplayUI(true);
+      state.mode = 'playing';
+      updateProgressUI();
+    });
+
+    cpContinueBtn.addEventListener('click', closeModalAndContinue);
+    document.getElementById('cp-close-btn').addEventListener('click', closeModalAndContinue);
+
+    // =========================================================================
+    // 7. STEERING CONTROLS (Left & Right ONLY + Keyboard A/D & Arrows)
+    // =========================================================================
+    function steerLeft() {
+      if (state.mode !== 'playing') return;
+      state.targetLane = Math.max(0, state.targetLane - 1);
+    }
+    function steerRight() {
+      if (state.mode !== 'playing') return;
+      state.targetLane = Math.min(2, state.targetLane + 1);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && (state.mode === 'playing' || state.mode === 'paused')) {
+        togglePause();
+        return;
+      }
+      if (state.mode !== 'playing') return;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') steerLeft();
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') steerRight();
+    });
+
+    document.getElementById('btn-left').addEventListener('click', steerLeft);
+    document.getElementById('btn-right').addEventListener('click', steerRight);
+
+    let touchStartX = null;
+    canvas.addEventListener('touchstart', (e) => {
+      touchStartX = e.touches[0].clientX;
+    }, { passive: true });
+    canvas.addEventListener('touchend', (e) => {
+      if (touchStartX === null) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      if (Math.abs(dx) > 35) {
+        if (dx < 0) steerLeft();
+        else steerRight();
+      }
+      touchStartX = null;
+    }, { passive: true });
+
+    function onResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', onResize);
+    onResize();
+
+    // =========================================================================
+    // 8. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (state.mode === 'playing') {
+        state.distance += state.speed * dt;
+        updateProgressUI();
+
+        if (!state.freeDrive) {
+          for (let i = 0; i < CHECKPOINTS.length; i++) {
+            if (!state.reachedCheckpoints.has(i) && state.distance >= CHECKPOINTS[i].zDistance) {
+              openCheckpointModal(i);
+              break;
+            }
+          }
+        } else {
+          recycleFreeDriveWorld();
+        }
+      } else if (state.mode === 'title') {
+        state.wheelRotation += dt * 3;
+      }
+
+      const targetX = LANES[state.targetLane];
+      const dx = targetX - state.currentX;
+      state.currentX += dx * Math.min(1, dt * 11);
+
+      const roadZ = state.freeDrive ? getFreeDriveRoadZ(state.distance) : state.distance;
+      const roadY = getRoadHeight(roadZ);
+      const slope = getRoadSlopeAngle(roadZ);
+      jeep.position.set(state.currentX, roadY, state.distance);
+      jeep.rotation.x = -slope;
+      jeep.rotation.z = dx * 0.09;
+      jeep.rotation.y = dx * 0.04;
+
+      if (state.mode === 'playing') {
+        state.wheelRotation += state.speed * dt * 0.9;
+      }
+      jeep.userData.wheels.forEach(w => {
+        w.rotation.x = state.wheelRotation;
+      });
+
+      if (state.invulnTimer > 0) {
+        state.invulnTimer -= dt;
+        jeep.visible = Math.floor(state.invulnTimer * 12) % 2 === 0;
+      } else {
+        jeep.visible = true;
+      }
+
+      if (state.mode === 'playing' && !state.freeDrive && state.invulnTimer <= 0) {
+        for (const obs of obstacles) {
+          if (obs.hit) continue;
+          const dz = Math.abs(obs.z - state.distance);
+          const ox = LANES[obs.laneIdx];
+          if (dz < 1.8 && Math.abs(ox - state.currentX) < 1.45) {
+            obs.hit = true;
+            state.lives -= 1;
+            state.shakeTimer = 0.35;
+            state.invulnTimer = 1.6;
+            renderLives();
+
+            if (state.lives <= 0) {
+              const respawnZ = state.lastCheckpointIndex >= 0
+                ? CHECKPOINTS[state.lastCheckpointIndex].zDistance + 2.5
+                : 0;
+              state.distance = respawnZ;
+              state.lives = 3;
+              state.targetLane = 1;
+              renderLives();
+              showToast('Respawned at last checkpoint with full hearts!');
+            } else {
+              showToast('Oops! Watch out for obstacles.');
+            }
+            break;
+          }
+        }
+      }
+
+      let shakeX = 0, shakeY = 0;
+      if (state.shakeTimer > 0) {
+        state.shakeTimer -= dt;
+        shakeX = (Math.random() - 0.5) * 0.6;
+        shakeY = (Math.random() - 0.5) * 0.4;
+      }
+
+      const camTargetX = state.currentX * 0.55 + shakeX;
+      const camTargetY = roadY + 5.8 + shakeY;
+      const camTargetZ = state.distance - 12.8;
+
+      camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 6);
+      camera.position.y += (camTargetY - camera.position.y) * Math.min(1, dt * 5);
+      camera.position.z = camTargetZ;
+      camera.lookAt(state.currentX * 0.3, roadY + 1.5, state.distance + 13);
+
+      sunLight.position.set(28, roadY + 46, state.distance + 24);
+      sunLight.target.position.set(0, roadY, state.distance + 8);
+      sunLight.target.updateMatrixWorld();
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
